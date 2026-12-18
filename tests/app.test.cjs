@@ -100,6 +100,21 @@ async function handler(route){
   await pg.click('.item .st'); await pg.waitForTimeout(1200);
   const w=JSON.parse(store['lister/kristian-jul.json'].content); console.log('ønskefil:', w.type, w.punkter.map(p=>p.tekst+':'+p.status+':'+p.avdeling).join(', '), '| skjul-tekst:', await pg.textContent('.tools label'));
   await pg.screenshot({path:require('path').join(__dirname,'out-8-onske.png'),fullPage:true});
+  // --- private / felles lister ---
+  seed('lister/iris-hemmelig.json',{navn:'Iris hemmelig',type:'huskeliste',eier:'Iris',avdelinger:['Generelt'],punkter:[]});
+  seed('lister/kristian-privat.json',{navn:'Kristian privat',type:'huskeliste',eier:'kristian',avdelinger:['Generelt'],punkter:[]});
+  await pg.click('[data-act=home]'); await pg.waitForSelector('.card'); await pg.waitForTimeout(800);
+  const titler=await pg.$$eval('.card h3',e=>e.map(x=>x.textContent));
+  console.log('privat: ser Iris sin =',titler.includes('Iris hemmelig'),'| ser egen =',titler.includes('Kristian privat'),'| merke =',await pg.textContent('.card:has-text("Kristian privat") p'));
+  await pg.goto('http://localhost:8765/#/iris-hemmelig'); await pg.waitForTimeout(800); console.log('direkte lenke til Iris sin:', (await pg.textContent('#app')).trim());
+  await pg.goto('http://localhost:8765/'); await pg.waitForSelector('.card'); await pg.click('text=+ Ny liste');
+  await pg.fill('#n-navn','Min hemmelige'); await pg.click('.seg button:has-text("Huskeliste")'); await pg.click('.seg5 button:has-text("Annet")'); await pg.click('.seg button:has-text("Bare meg")');
+  await pg.click('form[data-form=newlist] button[type=submit]'); await pg.waitForSelector('form[data-form=quick]');
+  console.log('ny privat: eier =', JSON.parse(store['lister/min-hemmelige.json'].content).eier, '| eyebrow =', await pg.textContent('.l-head .eyebrow'));
+  await pg.click('[data-act=listmenu]'); await pg.click('[data-act=m-eier]'); await pg.waitForTimeout(1500);
+  console.log('etter «gjør felles»: eier =', JSON.parse(store['lister/min-hemmelige.json'].content).eier, '| eyebrow =', await pg.textContent('.l-head .eyebrow'));
+  await pg.click('[data-act=listmenu]'); await pg.click('[data-act=m-eier]'); await pg.waitForTimeout(1500);
+  console.log('etter «gjør privat»: eier =', JSON.parse(store['lister/min-hemmelige.json'].content).eier);
   await pg.click('[data-act=home]'); await pg.waitForTimeout(800); await pg.screenshot({path:require('path').join(__dirname,'out-5-home.png')});
   console.log('puts',putCount,'errors',JSON.stringify(errs));
   await b.close();

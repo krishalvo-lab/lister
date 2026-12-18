@@ -90,8 +90,9 @@ export default {
       if (cur.error) return json(cur.error === 404 ? 404 : 502, { feil: 'fant ikke lista' });
       if (!sameCode(cur.data.del_kode, k)) return json(403, { feil: 'deling stoppet' });
       if (cur.sha !== sha) return json(409, { feil: 'konflikt' });
-      // Mottakeren kan ikke endre eller fjerne delingen, type eller arkivstatus.
+      // Mottakeren kan ikke endre eller fjerne delingen, type, arkivstatus eller eier.
       const out = { ...data, del_kode: cur.data.del_kode, type: cur.data.type, arkivert: cur.data.arkivert };
+      if (cur.data.eier) out.eier = cur.data.eier; else delete out.eier;
       const msg = String(message || 'Delt lenke: endring').slice(0, 200);
       const r = await gh(env, `${DIR}/${id}.json`, {
         method: 'PUT',
