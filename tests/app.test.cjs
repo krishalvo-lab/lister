@@ -106,6 +106,12 @@ async function handler(route){
   await pg.click('[data-act=home]'); await pg.waitForSelector('.card'); await pg.waitForTimeout(800);
   const titler=await pg.$$eval('.card h3',e=>e.map(x=>x.textContent));
   console.log('privat: ser Iris sin =',titler.includes('Iris hemmelig'),'| ser egen =',titler.includes('Kristian privat'),'| merke =',await pg.textContent('.card:has-text("Kristian privat") p'));
+  await pg.click('[data-act=homeeier][data-val=mine]'); await pg.waitForTimeout(200);
+  console.log('fane Mine:', (await pg.$$eval('.card h3',e=>e.map(x=>x.textContent))).join(', '));
+  await pg.click('[data-act=homeeier][data-val=felles]'); await pg.waitForTimeout(200);
+  console.log('fane Felles:', (await pg.$$eval('.card h3',e=>e.map(x=>x.textContent))).join(', '));
+  await pg.screenshot({path:require('path').join(__dirname,'out-9-faner.png')});
+  await pg.click('[data-act=homeeier][data-val=""]');
   await pg.goto('http://localhost:8765/#/iris-hemmelig'); await pg.waitForTimeout(800); console.log('direkte lenke til Iris sin:', (await pg.textContent('#app')).trim());
   await pg.goto('http://localhost:8765/'); await pg.waitForSelector('.card'); await pg.click('text=+ Ny liste');
   await pg.fill('#n-navn','Min hemmelige'); await pg.click('.seg button:has-text("Huskeliste")'); await pg.click('.seg5 button:has-text("Annet")'); await pg.click('.seg button:has-text("Bare meg")');

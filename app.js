@@ -357,7 +357,9 @@ function viewSetup() {
 }
 
 function viewHome() {
-  const entries = Object.entries(S.lists).map(([path, v]) => ({ path, d: v.data })).filter(e => synlig(e.d));
+  const alle = Object.entries(S.lists).map(([path, v]) => ({ path, d: v.data })).filter(e => synlig(e.d));
+  let he = ls.get('lister.homeEier'); if (!['mine', 'felles'].includes(he)) he = '';
+  const entries = alle.filter(e => !he || (he === 'mine') === !!e.d.eier);
   const active = entries.filter(e => !e.d.arkivert);
   const arch = entries.filter(e => e.d.arkivert);
   const sortFn = (a, b) => String(b.d.oppdatert || b.d.opprettet || '').localeCompare(String(a.d.oppdatert || a.d.opprettet || ''));
@@ -371,11 +373,14 @@ function viewHome() {
   };
   let html = `<div class="home-head"><div><p class="eyebrow">${esc(navn())}</p><h1 class="display">Lister</h1></div>
     <button class="btn btn-yellow" data-act="new">+ Ny liste</button></div>`;
+  if (alle.length) html += `<div class="sortbar">${[['', 'Alle'], ['mine', '🔒 Mine'], ['felles', 'Felles']].map(([v, t]) => `<button class="chip" data-act="homeeier" data-val="${v}" aria-pressed="${he === v}">${t}</button>`).join('')}</div>`;
   const kats = KATEGORIER.filter(k => active.some(e => katOf(e.d) === k));
   if (active.some(e => !katOf(e.d))) kats.push('Uten kategori');
   let hk = ls.get('lister.homeKat'); if (!kats.includes(hk)) hk = '';
   if (kats.length > 1) html += `<div class="sortbar"><button class="chip" data-act="homekat" data-val="" aria-pressed="${!hk}">Alle</button>${kats.map(k => `<button class="chip" data-act="homekat" data-val="${k}" aria-pressed="${hk === k}">${k}</button>`).join('')}</div>`;
-  if (!entries.length) {
+  if (alle.length && !entries.length) {
+    html += `<div class="empty">${he === 'mine' ? 'Ingen private lister.<br>Lag en med <b>Bare meg</b>, eller gjør en liste privat fra ⋯-menyen.' : 'Ingen felles lister.'}</div>`;
+  } else if (!entries.length) {
     html += `<div class="empty">Ingen lister ennå.<br>Trykk <b>+ Ny liste</b>, eller be Claude lage en.</div>`;
   } else {
     Object.keys(TYPES).forEach(t => {
@@ -524,8 +529,8 @@ function sheetNewList(prefill) {
       <input type="hidden" name="status" value="${t}"></div>
     <div class="field"><label>Kategori</label><div class="seg seg5">${KATEGORIER.map(x => `<button type="button" class="v-type" data-act="seg" data-val="${x}" aria-pressed="${x === ((prefill && prefill.kategori) || '')}">${x}</button>`).join('')}</div>
       <input type="hidden" name="kategori" value="${(prefill && prefill.kategori) || ''}"></div>
-    <div class="field"><label>Hvem ser den</label><div class="seg seg2"><button type="button" class="v-type" data-act="seg" data-val="" aria-pressed="true">Felles</button><button type="button" class="v-type" data-act="seg" data-val="1" aria-pressed="false">Bare meg</button></div>
-      <input type="hidden" name="privat" value=""></div>
+    <div class="field"><label>Hvem ser den</label><div class="seg seg2"><button type="button" class="v-type" data-act="seg" data-val="" aria-pressed="${ls.get('lister.homeEier') !== 'mine'}">Felles</button><button type="button" class="v-type" data-act="seg" data-val="1" aria-pressed="${ls.get('lister.homeEier') === 'mine'}">Bare meg</button></div>
+      <input type="hidden" name="privat" value="${ls.get('lister.homeEier') === 'mine' ? '1' : ''}"></div>
     ${prefill && prefill.copyOf ? `<input type="hidden" name="copyOf" value="${esc(prefill.copyOf)}"><p class="note">Alle punkter kopieres og settes til «${esc(lab(TYPES[t] || TYPES.huskeliste, 'Nei'))}».</p>` : ''}
     <div class="actions"><button class="btn btn-dark" type="submit">Opprett</button><button class="btn" type="button" data-act="close">Avbryt</button></div>
   </form>`);
@@ -631,6 +636,7 @@ document.addEventListener('click', async e => {
     case 'm-rename': sheetRename(); break;
     case 'vis': ls.set('lister.vis.' + (S.cur.path || S.cur.key), el.dataset.val); render(); break;
     case 'bfilter': ls.set('lister.butikk.' + (S.cur.path || S.cur.key), el.dataset.val); render(); break;
+    case 'homeeier': ls.set('lister.homeEier', el.dataset.val); render(); break;
     case 'homekat': ls.set('lister.homeKat', el.dataset.val); render(); break;
     case 'm-kat': {
       const k = katOf(S.cur.data);
