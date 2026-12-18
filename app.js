@@ -58,6 +58,9 @@ const token = () => ls.get(LS.token);
 const repo = () => ls.get(LS.repo) || DEFAULT_REPO;
 const navn = () => ls.get(LS.navn) || 'App';
 const hvem = () => (LIVE || S.view === 'shared') ? (ls.get('lister.mittNavn') || 'Gjest') : navn();
+const likNavn = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+// Privat liste = har "eier". Uten eier = felles. Appen viser bare egne og felles lister.
+const synlig = d => !d.eier || likNavn(d.eier, navn());
 const stempel = () => ({ endret_av: hvem(), endret: new Date().toISOString() });
 
 /* ---------- helpers ---------- */
@@ -92,6 +95,8 @@ function normalize(d) {
   d.navn = d.navn || 'Uten navn';
   if (!Array.isArray(d.avdelinger)) d.avdelinger = TYPES[d.type].avd.slice();
   if (!Array.isArray(d.punkter)) d.punkter = [];
+  if (d.eier != null && typeof d.eier !== 'string') delete d.eier;
+  if (d.eier === '') delete d.eier;
   d.punkter.forEach(p => {
     if (!p.id) p.id = uid();
     if (!STATUSES.includes(p.status)) p.status = 'Nei';
@@ -352,7 +357,7 @@ function viewSetup() {
 }
 
 function viewHome() {
-  const entries = Object.entries(S.lists).map(([path, v]) => ({ path, d: v.data }));
+  const entries = Object.entries(S.lists).map(([path, v]) => ({ path, d: v.data })).filter(e => synlig(e.d));
   const active = entries.filter(e => !e.d.arkivert);
   const arch = entries.filter(e => e.d.arkivert);
   const sortFn = (a, b) => String(b.d.oppdatert || b.d.opprettet || '').localeCompare(String(a.d.oppdatert || a.d.opprettet || ''));
@@ -360,7 +365,7 @@ function viewHome() {
     const c = counts(e.d), pct = c.tot ? Math.round(c.Ja / c.tot * 100) : 0;
     return `<button class="card" data-act="open" data-path="${esc(e.path)}">
       <div class="c-main"><h3>${esc(e.d.navn)}</h3>
-        <p>${esc(typeOf(e.d).label)}${katOf(e.d) ? ' · ' + esc(katOf(e.d)) : ''}${e.d.oppdatert ? ' · ' + esc(when(e.d.oppdatert)) + (e.d.oppdatert_av ? ' av ' + esc(e.d.oppdatert_av) : '') : ''}</p>
+        <p>${e.d.eier ? '🔒 Privat · ' : ''}${esc(typeOf(e.d).label)}${katOf(e.d) ? ' · ' + esc(katOf(e.d)) : ''}${e.d.oppdatert ? ' · ' + esc(when(e.d.oppdatert)) + (e.d.oppdatert_av ? ' av ' + esc(e.d.oppdatert_av) : '') : ''}</p>
         <div class="bar"><i style="width:${pct}%"></i></div></div>
       <div class="prog"><b>${c.Ja}/${c.tot}</b><small>${c.Usikker ? c.Usikker + ' usikker' : 'ferdig'}</small></div></button>`;
   };
@@ -387,6 +392,7 @@ function viewList() {
   const cur = S.cur;
   if (!cur || !cur.data) return '<p class="loading">Laster liste…</p>';
   const d = cur.data, T = typeOf(d), c = counts(d);
+  if (!LIVE && !cur.shared && !synlig(d)) return '<div class="empty" style="margin-top:20px"><b>Privat liste.</b><br>Denne lista tilhører en annen bruker.</div>';
   const skjul = ls.get(LS.skjul) === '1';
   const order = d.avdelinger.slice();
   d.punkter.forEach(p => { if (!order.includes(p.avdeling)) order.push(p.avdeling); });
@@ -407,7 +413,7 @@ function viewList() {
       <div class="tools"><label><input type="checkbox" data-act="skjul"${skjul ? ' checked' : ''}> Skjul det som er ${ferdigOrd(T)}</label></div>`
       + listBody(d, T, order, skjul, c, true);
   }
-  let html = `<div class="l-head"><div class="t"><p class="eyebrow">${esc(T.label)}${LIVE ? ' · delt med deg' : (d.del_kode ? ' · delt' : '')}</p><h1 class="display">${esc(d.navn)}</h1></div>
+  let html = `<div class="l-head"><div class="t"><p class="eyebrow">${esc(T.label)}${LIVE ? ' · delt med deg' : (d.eier ? ' · privat' : ' · felles') + (d.del_kode ? ' · delt' : '')}</p><h1 class="display">${esc(d.navn)}</h1></div>
     <button class="icon-btn" data-act="listmenu" aria-label="Flere valg"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
   <form class="quick" data-form="quick">
     <input type="text" name="tekst" placeholder="Legg til ${esc(T.tekst.toLowerCase())}…" autocomplete="off" enterkeyhint="done" aria-label="Ny ${esc(T.tekst.toLowerCase())}">
@@ -518,6 +524,8 @@ function sheetNewList(prefill) {
       <input type="hidden" name="status" value="${t}"></div>
     <div class="field"><label>Kategori</label><div class="seg seg5">${KATEGORIER.map(x => `<button type="button" class="v-type" data-act="seg" data-val="${x}" aria-pressed="${x === ((prefill && prefill.kategori) || '')}">${x}</button>`).join('')}</div>
       <input type="hidden" name="kategori" value="${(prefill && prefill.kategori) || ''}"></div>
+    <div class="field"><label>Hvem ser den</label><div class="seg seg2"><button type="button" class="v-type" data-act="seg" data-val="" aria-pressed="true">Felles</button><button type="button" class="v-type" data-act="seg" data-val="1" aria-pressed="false">Bare meg</button></div>
+      <input type="hidden" name="privat" value=""></div>
     ${prefill && prefill.copyOf ? `<input type="hidden" name="copyOf" value="${esc(prefill.copyOf)}"><p class="note">Alle punkter kopieres og settes til «${esc(lab(TYPES[t] || TYPES.huskeliste, 'Nei'))}».</p>` : ''}
     <div class="actions"><button class="btn btn-dark" type="submit">Opprett</button><button class="btn" type="button" data-act="close">Avbryt</button></div>
   </form>`);
@@ -538,6 +546,7 @@ function sheetListMenu() {
     ${WORKER ? `<button class="btn btn-yellow" data-act="m-live">${d.del_kode ? 'Send live-lenken på nytt' : 'Del live (redigerer samme liste)'}</button>` : ''}
     ${d.del_kode ? '<button class="btn btn-danger" data-act="m-stopshare">Stopp deling</button>' : ''}
     <button class="btn" data-act="m-rename">Gi nytt navn</button>
+    <button class="btn" data-act="m-eier">${d.eier ? 'Gjør felles (alle ser den)' : 'Gjør privat (bare du ser den)'}</button>
     <button class="btn" data-act="m-kat">Kategori: ${esc(katOf(d) || 'ikke valgt')}</button>
     <button class="btn" data-act="m-share">${WORKER ? 'Del kopi (mottakeren får sin egen)' : 'Del lenke (bare denne lista)'}</button>
     <button class="btn" data-act="m-text">Kopier som tekst (til SMS)</button>
@@ -558,7 +567,7 @@ function sheetRename() {
 }
 
 /* ---------- list creation / deletion ---------- */
-async function createList(navnStr, type, copyOf, kategori) {
+async function createList(navnStr, type, copyOf, kategori, privat) {
   const base = slug(navnStr);
   let id = base, n = 2;
   const exists = async p => { if (S.lists[p]) return true; try { await getFile(p); return true; } catch (e) { if (e.status === 404) return false; throw e; } };
@@ -570,6 +579,7 @@ async function createList(navnStr, type, copyOf, kategori) {
     avdelinger: src ? src.avdelinger.slice() : TYPES[type].avd.slice(),
     punkter: src ? src.punkter.map(p => Object.assign({}, p, { id: uid(), status: 'Nei' })) : []
   });
+  if (privat) data.eier = navn();
   data.oppdatert = new Date().toISOString(); data.oppdatert_av = navn();
   setSync('Lagrer…');
   const sha = await putFile(path, data, null, `${navn()}: ny ${TYPES[type].label.toLowerCase()} «${navnStr}»`);
@@ -627,6 +637,11 @@ document.addEventListener('click', async e => {
       openSheet(`<h2 class="display">Kategori</h2><form data-form="kat"><div class="field"><div class="seg seg5">${KATEGORIER.map(x => `<button type="button" class="v-type" data-act="seg" data-val="${x}" aria-pressed="${x === k}">${x}</button>`).join('')}</div>
         <input type="hidden" name="kategori" value="${k}"></div><div class="actions"><button class="btn btn-dark" type="submit">Lagre</button><button class="btn" type="button" data-act="close">Avbryt</button></div></form>`);
       break;
+    }
+    case 'm-eier': {
+      const ny = S.cur.data.eier ? '' : navn(); closeSheet();
+      mutate(ny ? 'gjort privat' : 'gjort felles', d => { if (ny) d.eier = ny; else delete d.eier; });
+      toast(ny ? 'Nå ser bare du lista' : 'Nå er lista felles'); break;
     }
     case 'm-share': shareList(); break;
     case 'm-live': shareLive(); break;
@@ -707,7 +722,7 @@ document.addEventListener('submit', async e => {
     case 'newlist': {
       if (!KATEGORIER.includes(v.kategori)) { toast('Velg kategori'); return; }
       const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Oppretter…';
-      try { const path = await createList(v.navn, v.status, v.copyOf, v.kategori); closeSheet(); go('list', path); }
+      try { const path = await createList(v.navn, v.status, v.copyOf, v.kategori, v.privat === '1'); closeSheet(); go('list', path); }
       catch (err) { handleErr(err); btn.disabled = false; btn.textContent = 'Opprett'; toast('Kunne ikke opprette lista'); }
       break;
     }
