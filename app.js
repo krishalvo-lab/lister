@@ -454,21 +454,26 @@ function listBody(d, T, order, skjul, c, shared) {
   const vkey = S.cur.path || S.cur.key || 'x';
   const butikker = T.butikk ? [...new Set(d.punkter.map(p => (p.butikk || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'no')) : [];
   const harUten = d.punkter.some(p => !(p.butikk || '').trim());
-  let gruppe = butikker.length ? (ls.get('lister.vis.' + vkey) || 'avdeling') : 'avdeling';
+  const brukere = T.butikk ? [...new Set(d.punkter.map(p => (p.brukes_i || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'no')) : [];
+  const valg = ['avdeling'].concat(butikker.length ? ['butikk'] : [], brukere.length ? ['brukes'] : []);
+  let gruppe = ls.get('lister.vis.' + vkey) || 'avdeling';
+  if (!valg.includes(gruppe)) gruppe = 'avdeling';
   let filt = ls.get('lister.butikk.' + vkey);
   if (filt && filt !== '__uten' && !butikker.includes(filt)) filt = '';
   const pass = p => !filt || (filt === '__uten' ? !(p.butikk || '').trim() : (p.butikk || '').trim() === filt);
   const punkter = d.punkter.filter(pass);
+  const chip = (val, label, on, act) => `<button class="chip" data-act="${act}" data-val="${esc(val)}" aria-pressed="${on}">${esc(label)}</button>`;
+  if (valg.length > 1) html += `<div class="sortbar"><span class="sb-l">Grupper</span>${valg.map(v => chip(v, { avdeling: 'Avdeling', butikk: 'Butikk', brukes: 'Brukes til' }[v], gruppe === v, 'vis')).join('')}</div>`;
   if (butikker.length) {
-    const chip = (val, label, on, act) => `<button class="chip" data-act="${act}" data-val="${esc(val)}" aria-pressed="${on}">${esc(label)}</button>`;
-    html += `<div class="sortbar"><span class="sb-l">Grupper</span>${chip('avdeling', 'Avdeling', gruppe === 'avdeling', 'vis')}${chip('butikk', 'Butikk', gruppe === 'butikk', 'vis')}</div>
-      <div class="sortbar"><span class="sb-l">Butikk</span>${chip('', 'Alle', !filt, 'bfilter')}${butikker.map(b => chip(b, b, filt === b, 'bfilter')).join('')}${harUten ? chip('__uten', 'Uten butikk', filt === '__uten', 'bfilter') : ''}</div>`;
+    html += `<div class="sortbar"><span class="sb-l">Butikk</span>${chip('', 'Alle', !filt, 'bfilter')}${butikker.map(b => chip(b, b, filt === b, 'bfilter')).join('')}${harUten ? chip('__uten', 'Uten butikk', filt === '__uten', 'bfilter') : ''}</div>`;
     if (filt) c = counts({ punkter });
   }
   let groups;
   if (gruppe === 'butikk') {
     const keys = [...butikker, ''];
     groups = keys.map(k => [k || 'Uten butikk', punkter.filter(p => (p.butikk || '').trim() === k)]);
+  } else if (gruppe === 'brukes') {
+    groups = [...brukere, ''].map(k => [k || 'Uten bruk', punkter.filter(p => (p.brukes_i || '').trim() === k)]);
   } else groups = order.map(avd => [avd, punkter.filter(p => p.avdeling === avd)]);
   groups.forEach(([avd, items]) => {
     if (!items.length) return;
@@ -476,7 +481,7 @@ function listBody(d, T, order, skjul, c, shared) {
     const ferdig = items.filter(p => p.status === 'Ja').length;
     if (!vis.length) return;
     shown += vis.length;
-    html += `<section class="dept"><div class="dept-h">${esc(avd)}<span>${ferdig}/${items.length}</span></div><div class="items">${vis.map(p => itemRow(p, T, shared, gruppe === 'butikk')).join('')}</div></section>`;
+    html += `<section class="dept"><div class="dept-h">${esc(avd)}<span>${ferdig}/${items.length}</span></div><div class="items">${vis.map(p => itemRow(p, T, shared, gruppe !== 'avdeling', gruppe === 'brukes')).join('')}</div></section>`;
   });
   if (d.punkter.length && !punkter.length) html += `<div class="empty" style="margin-top:20px">Ingen punkter for denne butikken.</div>`;
   else if (!d.punkter.length) html += `<div class="empty" style="margin-top:20px">${shared ? 'Lista er tom.' : 'Tom liste. Skriv i feltet over for å legge til.'}</div>`;
@@ -509,9 +514,9 @@ function viewSteg(d, shared) {
   return h + '</section>';
 }
 
-function itemRow(p, T, shared, visAvd) {
+function itemRow(p, T, shared, visAvd, skjulBrukes) {
   const meta = [];
-  if (p.brukes_i) meta.push('<b>' + esc(p.brukes_i) + '</b>');
+  if (p.brukes_i && !skjulBrukes) meta.push('<b>' + esc(p.brukes_i) + '</b>');
   if (visAvd) meta.push(esc(p.avdeling));
   else if (T.butikk && p.butikk) meta.push(esc(p.butikk));
   const url = (p.merknad.match(URL_RE) || [''])[0].replace(/[).,]+$/, '');
