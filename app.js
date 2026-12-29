@@ -97,6 +97,9 @@ function normalize(d) {
   if (!Array.isArray(d.punkter)) d.punkter = [];
   if (d.eier != null && typeof d.eier !== 'string') delete d.eier;
   if (d.eier === '') delete d.eier;
+  if (d.instruksjoner != null && !Array.isArray(d.instruksjoner)) delete d.instruksjoner;
+  if (Array.isArray(d.instruksjoner)) d.instruksjoner = d.instruksjoner.filter(t => t && typeof t === 'object').map(t => ({
+    id: t.id || uid(), tekst: t.tekst == null ? '' : String(t.tekst), status: t.status === 'Ja' ? 'Ja' : 'Nei' }));
   d.punkter.forEach(p => {
     if (!p.id) p.id = uid();
     if (!STATUSES.includes(p.status)) p.status = 'Nei';
@@ -254,7 +257,8 @@ function mutate(desc, fn) {
   fn(cur.data);
   if (cur.shared) {
     const st = {}; cur.data.punkter.forEach(p => { if (p.status !== 'Nei') st[p.id] = p.status; });
-    ls.set(cur.key, JSON.stringify({ st, extra: cur.data.punkter.filter(p => p.lokal) })); render(); return;
+    const ist = {}; (cur.data.instruksjoner || []).forEach(t => { if (t.status === 'Ja') ist[t.id] = 'Ja'; });
+    ls.set(cur.key, JSON.stringify({ st, ist, extra: cur.data.punkter.filter(p => p.lokal) })); render(); return;
   }
   cur.pending.push({ desc, fn });
   S.lists[cur.path] = { sha: cur.sha, data: cur.data };
@@ -317,6 +321,20 @@ const findP = (d, id) => d.punkter.find(p => p.id === id);
 function ensureAvd(d, avd) { if (avd && !d.avdelinger.includes(avd)) d.avdelinger.push(avd); }
 function opAdd(item) { item = Object.assign({}, item, stempel()); return d => { if (findP(d, item.id)) return; ensureAvd(d, item.avdeling); d.punkter.push(Object.assign({}, item)); }; }
 function opSet(id, fields) { fields = Object.assign({}, fields, stempel()); return d => { const p = findP(d, id); if (!p) return; Object.assign(p, fields); ensureAvd(d, p.avdeling); }; }
+const findT = (d, id) => (d.instruksjoner || []).find(t => t.id === id);
+function opSteg(tekster) {
+  return d => {
+    const old = d.instruksjoner || [], brukt = new Set();
+    d.instruksjoner = tekster.map(tekst => {
+      const o = old.find(t => t.tekst === tekst && !brukt.has(t.id));
+      if (o) { brukt.add(o.id); return { id: o.id, tekst, status: o.status }; }
+      return { id: uid(), tekst, status: 'Nei' };
+    });
+    if (!d.instruksjoner.length) delete d.instruksjoner;
+  };
+}
+function opStegToggle(id) { return d => { const t = findT(d, id); if (t) t.status = t.status === 'Ja' ? 'Nei' : 'Ja'; }; }
+function opStegReset() { return d => { (d.instruksjoner || []).forEach(t => { t.status = 'Nei'; }); }; }
 function opDel(id) { return d => { d.punkter = d.punkter.filter(p => p.id !== id); }; }
 
 /* ---------- rendering ---------- */
@@ -464,6 +482,8 @@ function listBody(d, T, order, skjul, c, shared) {
   else if (!d.punkter.length) html += `<div class="empty" style="margin-top:20px">${shared ? 'Lista er tom.' : 'Tom liste. Skriv i feltet over for å legge til.'}</div>`;
   else if (!shown) html += `<div class="empty" style="margin-top:20px">Alt er ${ferdigOrd(T)} 👌</div>`;
 
+  html += viewSteg(d, shared);
+
   html += `<section class="sum"><h2 class="display">Oppsummering${filt ? ' – ' + esc(filt === '__uten' ? 'uten butikk' : filt) : ''}</h2><dl>
     <dt>Antall ${T === TYPES.handleliste ? 'varer' : T === TYPES.onskeliste ? 'ønsker' : 'punkter'} totalt</dt><dd>${c.tot}</dd>
     ${T.etikett ? `<dt><span class="pill" style="background:var(--nei)"></span>${esc(lab(T, 'Nei'))}</dt><dd>${c.Nei + c.Usikker}</dd>
@@ -472,6 +492,21 @@ function listBody(d, T, order, skjul, c, shared) {
     <dt><span class="pill" style="background:var(--usikker)"></span>Usikker${T === TYPES.handleliste ? ' (sjekk hjemme)' : ''}</dt><dd>${c.Usikker}</dd>`}
   </dl>${d.oppdatert && !shared ? `<p class="eyebrow" style="margin-top:14px;letter-spacing:.08em;text-transform:none">Sist endret ${esc(when(d.oppdatert))}${d.oppdatert_av ? ' av ' + esc(d.oppdatert_av) : ''}</p>` : ''}</section>`;
   return html;
+}
+
+function viewSteg(d, shared) {
+  const st = d.instruksjoner || [];
+  if (!st.length) return '';
+  const key = 'lister.instr.' + (S.cur.path || S.cur.key || 'x');
+  const lagret = ls.get(key);
+  const apen = lagret ? lagret === '1' : d.type !== 'handleliste';
+  const ferdig = st.filter(t => t.status === 'Ja').length;
+  let h = `<section class="steg"><button class="steg-h" data-act="stegvis" aria-expanded="${apen}"><span>Fremgangsmåte</span><span class="steg-n">${ferdig}/${st.length} ${apen ? '▲' : '▼'}</span></button>`;
+  if (apen) {
+    h += `<ol class="steg-l">${st.map((t, i) => `<li class="steg-i s-${esc(t.status)}"><button data-act="stegcheck" data-id="${esc(t.id)}" aria-pressed="${t.status === 'Ja'}"><span class="steg-nr">${i + 1}</span><span class="steg-t">${esc(t.tekst)}</span></button></li>`).join('')}</ol>`;
+    if (ferdig) h += `<div class="steg-f"><button class="link" data-act="stegreset">Nullstill trinn</button></div>`;
+  }
+  return h + '</section>';
 }
 
 function itemRow(p, T, shared, visAvd) {
@@ -542,6 +577,7 @@ function sheetListMenu() {
     openSheet(`<h2 class="display">${esc(d.navn)}</h2><div class="menu">
       <button class="btn" data-act="m-guestname">Endre navnet ditt (${esc(ls.get('lister.mittNavn') || 'Gjest')})</button>
       <button class="btn" data-act="m-text">Kopier som tekst (til SMS)</button>
+      <button class="btn" data-act="m-steg">${(d.instruksjoner || []).length ? 'Rediger fremgangsmåte' : 'Legg til fremgangsmåte'}</button>
       <button class="btn" data-act="m-reset">Sett alt tilbake til «${esc(lab(typeOf(S.cur.data), 'Nei'))}»</button>
       <button class="btn" data-act="m-cleardone">Fjern alt som er «Ja»</button>
       <button class="btn" data-act="close" style="justify-content:center">Lukk</button></div>`);
@@ -551,6 +587,7 @@ function sheetListMenu() {
     ${WORKER ? `<button class="btn btn-yellow" data-act="m-live">${d.del_kode ? 'Send live-lenken på nytt' : 'Del live (redigerer samme liste)'}</button>` : ''}
     ${d.del_kode ? '<button class="btn btn-danger" data-act="m-stopshare">Stopp deling</button>' : ''}
     <button class="btn" data-act="m-rename">Gi nytt navn</button>
+    <button class="btn" data-act="m-steg">${(d.instruksjoner || []).length ? 'Rediger fremgangsmåte' : 'Legg til fremgangsmåte'}</button>
     <button class="btn" data-act="m-eier">${d.eier ? 'Gjør felles (alle ser den)' : 'Gjør privat (bare du ser den)'}</button>
     <button class="btn" data-act="m-kat">Kategori: ${esc(katOf(d) || 'ikke valgt')}</button>
     <button class="btn" data-act="m-share">${WORKER ? 'Del kopi (mottakeren får sin egen)' : 'Del lenke (bare denne lista)'}</button>
@@ -565,6 +602,12 @@ function sheetListMenu() {
 function sheetConfirm(title, text, act, label) {
   openSheet(`<h2 class="display">${esc(title)}</h2><p class="note">${esc(text)}</p>
   <div class="actions"><button class="btn btn-danger" data-act="${act}">${esc(label)}</button><button class="btn" data-act="close">Avbryt</button></div>`);
+}
+function sheetSteg() {
+  const txt = (S.cur.data.instruksjoner || []).map(t => t.tekst).join('\n');
+  openSheet(`<h2 class="display">Fremgangsmåte</h2><form data-form="steg"><div class="field"><label for="i-steg">Ett trinn per linje</label>
+  <textarea id="i-steg" name="steg" rows="12" autofocus placeholder="Bland alt og elt godt&#10;La stå 5 min&#10;Stek i 12 min på 200 °C">${esc(txt)}</textarea></div>
+  <div class="actions"><button class="btn btn-dark" type="submit">Lagre</button><button class="btn" type="button" data-act="close">Avbryt</button></div></form>`);
 }
 function sheetRename() {
   openSheet(`<h2 class="display">Nytt navn</h2><form data-form="rename"><div class="field"><input type="text" name="navn" value="${esc(S.cur.data.navn)}" required autofocus></div>
@@ -584,6 +627,7 @@ async function createList(navnStr, type, copyOf, kategori, privat) {
     avdelinger: src ? src.avdelinger.slice() : TYPES[type].avd.slice(),
     punkter: src ? src.punkter.map(p => Object.assign({}, p, { id: uid(), status: 'Nei' })) : []
   });
+  if (src && (src.instruksjoner || []).length) data.instruksjoner = src.instruksjoner.map(t => ({ id: uid(), tekst: t.tekst, status: 'Nei' }));
   if (privat) data.eier = navn();
   data.oppdatert = new Date().toISOString(); data.oppdatert_av = navn();
   setSync('Lagrer…');
@@ -634,6 +678,10 @@ document.addEventListener('click', async e => {
     case 'delitem': { const p = findP(S.cur.data, id); closeSheet(); if (p) { mutate(`fjernet ${p.tekst}`, opDel(id)); toast(`Fjernet «${p.tekst}»`); } break; }
     case 'listmenu': sheetListMenu(); break;
     case 'm-rename': sheetRename(); break;
+    case 'm-steg': sheetSteg(); break;
+    case 'stegvis': { const k = 'lister.instr.' + (S.cur.path || S.cur.key || 'x'); const nå = el.getAttribute('aria-expanded') === 'true'; ls.set(k, nå ? '0' : '1'); render(); break; }
+    case 'stegcheck': mutate('trinn avkrysset', opStegToggle(id)); break;
+    case 'stegreset': mutate('nullstilte trinn', opStegReset()); break;
     case 'vis': ls.set('lister.vis.' + (S.cur.path || S.cur.key), el.dataset.val); render(); break;
     case 'bfilter': ls.set('lister.butikk.' + (S.cur.path || S.cur.key), el.dataset.val); render(); break;
     case 'homeeier': ls.set('lister.homeEier', el.dataset.val); render(); break;
@@ -735,6 +783,10 @@ document.addEventListener('submit', async e => {
     case 'sendback': ls.set('lister.mittNavn', v.navn); shareList(v.navn); break;
     case 'guestname': ls.set('lister.mittNavn', v.navn); closeSheet(); toast('Hei, ' + v.navn); break;
     case 'kat': if (!KATEGORIER.includes(v.kategori)) { toast('Velg kategori'); return; } closeSheet(); mutate(`kategori ${v.kategori}`, d => { d.kategori = v.kategori; }); break;
+    case 'steg': {
+      const rader = String(new FormData(f).get('steg') || '').split('\n').map(x => x.replace(/^\s*(\d+[.)]\s*)?/, '').trim()).filter(Boolean);
+      closeSheet(); mutate('fremgangsmåte', opSteg(rader)); break;
+    }
     case 'rename': closeSheet(); mutate(`nytt navn ${v.navn}`, d => { d.navn = v.navn; }); break;
   }
 });
@@ -745,6 +797,7 @@ const b64urlD = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.len
 async function packShare(d, fra, kilde) {
   const obj = { v: 1, fra: fra || navn(), kilde: kilde || '', navn: d.navn, type: d.type, avdelinger: d.avdelinger,
     punkter: d.punkter.map(p => ({ id: p.id, tekst: p.tekst, mengde: p.mengde, avdeling: p.avdeling, brukes_i: p.brukes_i, merknad: p.merknad, butikk: p.butikk, status: p.status })) };
+  if ((d.instruksjoner || []).length) obj.instruksjoner = d.instruksjoner.map(t => ({ id: t.id, tekst: t.tekst, status: t.status }));
   const raw = new TextEncoder().encode(JSON.stringify(obj));
   if (window.CompressionStream) {
     const buf = await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
@@ -776,11 +829,12 @@ async function openShared(code) {
   document.body.classList.add('shared');
   try {
     const o = await unpackShare(code);
-    const d = normalize({ navn: o.navn, type: o.type, avdelinger: o.avdelinger, punkter: o.punkter });
+    const d = normalize({ navn: o.navn, type: o.type, avdelinger: o.avdelinger, punkter: o.punkter, instruksjoner: o.instruksjoner });
     const key = 'lister.delt.' + code.slice(-24);
     let saved = {}; try { saved = JSON.parse(ls.get(key) || '{}'); } catch (e) { }
     (saved.extra || []).forEach(p => { if (!d.punkter.some(x => x.id === p.id)) { d.punkter.push(p); if (!d.avdelinger.includes(p.avdeling)) d.avdelinger.push(p.avdeling); } });
     d.punkter.forEach(p => { if (saved.st && saved.st[p.id]) p.status = saved.st[p.id]; });
+    (d.instruksjoner || []).forEach(t => { if (saved.ist && saved.ist[t.id]) t.status = 'Ja'; });
     S.cur = { path: null, shared: true, key, fra: o.fra || '', kilde: o.kilde || '', data: d, pending: [] };
   } catch (e) {
     console.error(e);
