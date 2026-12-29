@@ -31,6 +31,7 @@ Brukere: Kristian, kjæresten Iris og alle de deler lister med. Alle har iPhone.
 
 - **Listetyper:** handleliste (avdelinger i rekkefølge gjennom butikken, felt for butikk), huskeliste, pakkeliste og ønskeliste (prioritet som gruppe, lenke i merknad blir «Åpne ↗»-knapp).
 - **Punkt:** status Nei/Ja/Usikker (trykk for å bytte), vare, mengde, brukes i, merknad og butikk. Punktene grupperes etter avdeling, og oppsummeringen nederst viser totalt, ferdig, mangler og usikker.
+- **Fremgangsmåte:** valgfritt felt `instruksjoner` på lista (nummererte trinn med avkrysning). Vises som sammenleggbar seksjon over oppsummeringen (lukket som standard på handlelister). Redigeres i menyen ⋯ (ett trinn per linje), og «Nullstill trinn» står under trinnene. Tas med i kopi-deling og «Lag kopi».
 - **Endringshistorikk:** hvert punkt lagrer `endret_av` og `endret` og viser «Navn · tid siden».
 - **Legge til:** hurtigfelt med avdeling, eller fullt skjema. Punkter kan endres og fjernes.
 - **Menyen ⋯:** del live, del kopi, stopp deling, nytt navn, kopier som tekst (SMS), alt tilbake til Nei, fjern alt som er Ja, lag kopi, arkiver, slett.
@@ -51,6 +52,7 @@ Samme uttrykk som halvorsenogfjetland.no: Archivo/Inter, `--ink #17191C`, `--gro
 cd lister && python3 -m http.server 8765 &
 node tests/app.test.cjs      # oppsett, liste, hurtigtillegg, konflikt-sammenslåing, kopi-deling + merge
 node tests/live.test.mjs     # live-deling med den ekte worker.js mot mock-GitHub
+node tests/steg.test.cjs     # fremgangsmåte (instruksjoner): lagre, avkrysning, redigering, kopi-deling
 ```
 Begge mocker `api.github.com` i minnet (Playwright route). `live.test.mjs` kjører den ekte `worker/worker.js` og overstyrer Worker-URL med `window.LISTER_WORKER`.
 Bump `?v=N` på `app.js`/`style.css` i `index.html` ved hver endring, siden GitHub Pages cacher i 10 min.

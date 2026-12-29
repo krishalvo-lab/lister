@@ -124,3 +124,17 @@ body.shared [data-act=settings]{display:none}
 .seg2{grid-template-columns:repeat(2,1fr)}
 .i-link{flex:none;display:flex;align-items:center;justify-content:center;min-width:64px;min-height:44px;padding:0 10px;border-left:1px solid #ECE8E0;font-weight:600;font-size:13px;color:var(--ink);text-decoration:none;white-space:nowrap}
 .i-link:active{background:var(--ground)}
+
+/* fremgangsmåte */
+.steg{margin-top:20px}
+.steg-h{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;background:#D9E1F2;border:0;border-radius:3px;padding:8px 12px;font-weight:700;font-size:14px;letter-spacing:.02em;text-align:left;cursor:pointer}
+.steg-n{font-weight:500;color:var(--muted);font-size:13px}
+.steg-l{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-top:0;background:#fff;border-radius:0 0 4px 4px}
+.steg-i+.steg-i{border-top:1px solid var(--line)}
+.steg-i button{display:flex;gap:12px;align-items:flex-start;width:100%;min-height:44px;padding:10px 12px;background:none;border:0;text-align:left;cursor:pointer}
+.steg-nr{flex:none;width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.steg-t{flex:1;padding-top:3px;line-height:1.4}
+.steg-i.s-Ja{background:#C6EFCE}
+.steg-i.s-Ja .steg-t{text-decoration:line-through;color:var(--muted)}
+.steg-i.s-Ja .steg-nr{background:#2E7D32}
+.steg-f{padding:6px 12px;text-align:right}
