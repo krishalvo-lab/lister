@@ -58,6 +58,11 @@ async function handler(route){
   await pg.click('[data-act=stegreset]'); await pg.waitForTimeout(1500);
   d=JSON.parse(store['lister/mat.json'].content); ok(d.instruksjoner.every(t=>t.status==='Nei'),'nullstill trinn');
   await pg.screenshot({path:require('path').join(__dirname,'out-steg.png'),fullPage:true});
+  // gruppering på «Brukes til»
+  await pg.click('.chip:has-text("Brukes til")');
+  ok((await pg.$$eval('.dept-h',e=>e.map(x=>x.firstChild.textContent))).join()==='Fajitas','gruppert etter brukes_i');
+  ok(await pg.locator('.item .i-meta:has-text("Frukt og grønt")').count()===1,'avdeling vises som meta ved gruppering på bruk');
+  await pg.click('.chip:has-text("Avdeling")');
   // kopi-deling tar med trinn
   await pg.click('[data-act=listmenu]');
   await pg.evaluate(()=>{ navigator.share=undefined; navigator.clipboard.writeText=async(t)=>{window.__copied=t;}; });
